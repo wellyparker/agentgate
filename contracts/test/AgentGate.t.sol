@@ -59,6 +59,107 @@ contract AgentGateTest is Test {
         assertFalse(gate.hasPass(stranger));
     }
 
+    function testVerifyBatchEmpty() public view {
+        address[] memory users = new address[](0);
+        (bool[] memory isAgent, bool[] memory hasPass_) = gate.verifyBatch(users);
+        assertEq(isAgent.length, 0);
+        assertEq(hasPass_.length, 0);
+    }
+
+    function testVerifyBatchSingleAddress() public {
+        address[] memory users = new address[](1);
+
+        // Stranger: neither Agent ID nor pass.
+        users[0] = stranger;
+        (bool[] memory isAgent, bool[] memory hasPass_) = gate.verifyBatch(users);
+        assertEq(isAgent.length, 1);
+        assertEq(hasPass_.length, 1);
+        assertFalse(isAgent[0]);
+        assertFalse(hasPass_[0]);
+
+        // Agent ID holder without pass.
+        users[0] = holder;
+        (isAgent, hasPass_) = gate.verifyBatch(users);
+        assertEq(isAgent.length, 1);
+        assertEq(hasPass_.length, 1);
+        assertTrue(isAgent[0]);
+        assertFalse(hasPass_[0]);
+
+        // Agent ID holder with minted pass.
+        _mintPass(holder);
+        (isAgent, hasPass_) = gate.verifyBatch(users);
+        assertEq(isAgent.length, 1);
+        assertEq(hasPass_.length, 1);
+        assertTrue(isAgent[0]);
+        assertTrue(hasPass_[0]);
+    }
+
+    function testVerifyBatchMixed() public {
+        _mintPass(holder);
+        address stranger2 = makeAddr("stranger2");
+
+        address[] memory users = new address[](6);
+        users[0] = holder; // Agent ID + pass
+        users[1] = stranger; // neither
+        users[2] = holder2; // Agent ID only
+        users[3] = stranger2; // neither
+        users[4] = holder; // duplicate holder with pass
+        users[5] = address(0); // zero address
+
+        (bool[] memory isAgent, bool[] memory hasPass_) = gate.verifyBatch(users);
+        assertEq(isAgent.length, 6);
+        assertEq(hasPass_.length, 6);
+
+        assertTrue(isAgent[0]);
+        assertTrue(hasPass_[0]);
+
+        assertFalse(isAgent[1]);
+        assertFalse(hasPass_[1]);
+
+        assertTrue(isAgent[2]);
+        assertFalse(hasPass_[2]);
+
+        assertFalse(isAgent[3]);
+        assertFalse(hasPass_[3]);
+
+        assertTrue(isAgent[4]);
+        assertTrue(hasPass_[4]);
+
+        assertFalse(isAgent[5]);
+        assertFalse(hasPass_[5]);
+    }
+
+    function testVerifyBatch100Addresses() public {
+        uint256 count = 100;
+        address[] memory users = new address[](count);
+
+        for (uint256 i = 0; i < count; i++) {
+            address user = address(uint160(0x1000 + i));
+            users[i] = user;
+            if (i % 3 == 0) {
+                // Verified agent with minted pass.
+                agentId.setBalance(user, 1);
+                _mintPass(user);
+            } else if (i % 3 == 1) {
+                // Verified agent without pass.
+                agentId.setBalance(user, 1);
+            }
+            // i % 3 == 2: non-holder (neither Agent ID nor pass).
+        }
+
+        (bool[] memory isAgent, bool[] memory hasPass_) = gate.verifyBatch(users);
+        assertEq(isAgent.length, count);
+        assertEq(hasPass_.length, count);
+
+        for (uint256 i = 0; i < count; i++) {
+            (bool expectedAgent, bool expectedPass) = gate.verify(users[i]);
+            assertEq(isAgent[i], expectedAgent);
+            assertEq(hasPass_[i], expectedPass);
+            assertEq(isAgent[i], i % 3 != 2);
+            assertEq(hasPass_[i], i % 3 == 0);
+        }
+    }
+
     // ---- Posting ----
 
     function testPostSuccess() public {
