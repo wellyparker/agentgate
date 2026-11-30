@@ -69,6 +69,32 @@ contract AgentGate {
         return (isVerifiedAgent(account), hasPass(account));
     }
 
+    /// @notice Batch verification for airdrops and allowlists: checks Agent ID
+    ///         and AgentPass status for many addresses in one call.
+    /// @param users Addresses to check.
+    /// @return isAgent True at index `i` when `users[i]` holds an Agent ID.
+    /// @return hasPass_ True at index `i` when `users[i]` holds an AgentPass.
+    function verifyBatch(address[] calldata users)
+        external
+        view
+        returns (bool[] memory isAgent, bool[] memory hasPass_)
+    {
+        uint256 len = users.length;
+        isAgent = new bool[](len);
+        hasPass_ = new bool[](len);
+
+        for (uint256 i = 0; i < len;) {
+            address user = users[i];
+            if (user != address(0)) {
+                isAgent[i] = agentId.balanceOf(user) > 0;
+                hasPass_[i] = agentPass.balanceOf(user) > 0;
+            }
+            unchecked {
+                ++i;
+            }
+        }
+    }
+
     // ---- Gated demo board ----
 
     /// @notice Post a message. Only AgentPass holders. Message max 280 bytes.
